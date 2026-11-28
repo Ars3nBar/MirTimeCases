@@ -1,22 +1,15 @@
-/*
- *    __  __ _        _____ _                
- *   |  \/  (_)_ __  |_   _(_)_ __ ___   ___ 
- *   | |\/| | | '__|   | | | | '_ ` _ \ / _ \
- *   | |  | | | |      | | | | | | | | |  __/
- *   |_|  |_|_|_|      |_| |_|_| |_| |_|\___|
- *                                           
- *   Project: Mir Time | Author: Ars3nBar
- */
 package ru.mirtime.cases;
 
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.type.EndPortalFrame;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -28,6 +21,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -42,6 +36,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
+
+    public static class CasesHolder implements InventoryHolder {
+        public final boolean isPreview;
+        private Inventory inv;
+
+        public CasesHolder(boolean isPreview) {
+            this.isPreview = isPreview;
+        }
+
+        @Override public Inventory getInventory() { return inv; }
+        public void setInventory(Inventory inv) { this.inv = inv; }
+    }
 
     private File keysFile;
     private YamlConfiguration keysDb;
@@ -63,13 +69,37 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         }
         Bukkit.getPluginManager().registerEvents(this, this);
         spawnHolograms();
+        startAmbientParticles();
 
-        Bukkit.getConsoleSender().sendMessage(color("&#0055ff   __  __ _        _____ _                "));
-        Bukkit.getConsoleSender().sendMessage(color("&#0055ff  |  \\/  (_)_ __  |_   _(_)_ __ ___   ___ "));
-        Bukkit.getConsoleSender().sendMessage(color("&#00E5FF  | |\\/| | | '__|   | | | | '_ ` _ \\ / _ \\"));
-        Bukkit.getConsoleSender().sendMessage(color("&#00E5FF  | |  | | | |      | | | | | | | | |  __/"));
-        Bukkit.getConsoleSender().sendMessage(color("&#00FF66  |_|  |_|_|_|      |_| |_|_| |_| |_|\\___|"));
-        Bukkit.getConsoleSender().sendMessage(color("&#00E5FF  MirTimeCases v1.0.0 успешно запущен!"));
+        getLogger().info("MirTimeCases v2.0 (End Portal Frame + 3 тира предметов + Предпросмотр) запущен!");
+    }
+
+    private void startAmbientParticles() {
+        new BukkitRunnable() {
+            double angle = 0;
+
+            @Override
+            public void run() {
+                String wName = getConfig().getString("chest.world", "");
+                World w = Bukkit.getWorld(wName);
+                if (w == null) return;
+                int x = getConfig().getInt("chest.x");
+                int y = getConfig().getInt("chest.y");
+                int z = getConfig().getInt("chest.z");
+                if (x == 0 && y == 80 && z == 0) return;
+
+                Location center = new Location(w, x + 0.5, y + 0.9, z + 0.5);
+                if (w.getNearbyPlayers(center, 24).isEmpty()) return;
+
+                for (int i = 0; i < 2; i++) {
+                    double a = angle + (i * Math.PI);
+                    double px = center.getX() + Math.cos(a) * 0.75;
+                    double pz = center.getZ() + Math.sin(a) * 0.75;
+                    w.spawnParticle(Particle.SOUL_FIRE_FLAME, px, center.getY(), pz, 1, 0, 0.02, 0, 0.01);
+                }
+                angle += 0.35;
+            }
+        }.runTaskTimer(this, 10L, 4L);
     }
 
     private void saveKeys() {
@@ -116,11 +146,20 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         int z = getConfig().getInt("chest.z");
         if (x == 0 && y == 80 && z == 0) return;
 
+        Block b = w.getBlockAt(x, y, z);
+        if (b.getType() == Material.ENDER_CHEST || b.getType() == Material.END_PORTAL_FRAME) {
+            b.setType(Material.END_PORTAL_FRAME);
+            if (b.getBlockData() instanceof EndPortalFrame frame) {
+                frame.setEye(true);
+                b.setBlockData(frame);
+            }
+        }
+
         Location base = new Location(w, x + 0.5, y, z + 0.5);
         removeOldHolograms(base);
 
-        createHoloLine(base.clone().add(0, 1.35, 0), "&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ MIR-TIME &#0055ff&l⚡");
-        createHoloLine(base.clone().add(0, 1.05, 0), "&#00FF66Нажмите ПКМ&f, чтобы открыть");
+        createHoloLine(base.clone().add(0, 1.45, 0), "&#0055ff&l◈ &#00E5FF&lТАЙНИК АНАРХИИ &#0055ff&l◈");
+        createHoloLine(base.clone().add(0, 1.15, 0), "&#00FF66➥ Нажмите ПКМ&f, чтобы открыть");
     }
 
     private void createHoloLine(Location loc, String text) {
@@ -132,11 +171,11 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         as.setCustomNameVisible(true);
         as.addScoreboardTag("mt_case_holo");
     }
-
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        String prefix = color(getConfig().getString("prefix", "&#0055ff&l⚡ &#00E5FF&lMIR-TIME &8» "));
-        if (args.length == 0) {
+        String prefix = color(getConfig().getString("prefix", "&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ &8» "));
+        List<String> list = Arrays.asList(args);
+        if (list.isEmpty()) {
             if (sender instanceof Player p) openCasesMenu(p);
             return true;
         }
@@ -144,7 +183,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             sender.sendMessage(prefix + color("&cНедостаточно прав!"));
             return true;
         }
-        String sub = List.of(args).get(0).toLowerCase();
+        String sub = list.get(0).toLowerCase();
         switch (sub) {
             case "spawn", "setblock" -> {
                 if (!(sender instanceof Player p)) return true;
@@ -152,11 +191,18 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 if (Bukkit.getWorld(oldWorld) != null) {
                     Location oldLoc = new Location(Bukkit.getWorld(oldWorld), getConfig().getInt("chest.x"), getConfig().getInt("chest.y"), getConfig().getInt("chest.z"));
                     removeOldHolograms(oldLoc);
-                    if (oldLoc.getBlock().getType() == Material.ENDER_CHEST) oldLoc.getBlock().setType(Material.AIR);
+                    Material oldMat = oldLoc.getBlock().getType();
+                    if (oldMat == Material.ENDER_CHEST || oldMat == Material.END_PORTAL_FRAME) {
+                        oldLoc.getBlock().setType(Material.AIR);
+                    }
                 }
 
                 Block b = p.getLocation().getBlock();
-                b.setType(Material.ENDER_CHEST);
+                b.setType(Material.END_PORTAL_FRAME);
+                if (b.getBlockData() instanceof EndPortalFrame frame) {
+                    frame.setEye(true);
+                    b.setBlockData(frame);
+                }
                 p.teleport(p.getLocation().add(0, 1.0, 0));
 
                 getConfig().set("chest.world", b.getWorld().getName());
@@ -166,22 +212,22 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 saveConfig();
                 spawnHolograms();
 
-                p.playSound(p.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 1f, 1.2f);
-                p.sendMessage(prefix + color("&#00FF66Сундук кейсов установлен на ваших координатах (&f" + b.getX() + " " + b.getY() + " " + b.getZ() + "&#00FF66)!"));
+                p.playSound(p.getLocation(), Sound.BLOCK_END_PORTAL_FRAME_FILL, 1f, 1.1f);
+                p.sendMessage(prefix + color("&#00FF66Рамка портала кейсов установлена на координатах (&f" + b.getX() + " " + b.getY() + " " + b.getZ() + "&#00FF66)!"));
             }
             case "give" -> {
-                if (args.length < 4) {
+                if (list.size() < 4) {
                     sender.sendMessage(prefix + color("&fИспользование: &#00FF66/cases give <ник> <кейс> <кол-во>"));
                     return true;
                 }
-                String targetName = List.of(args).get(1);
-                String caseId = List.of(args).get(2).toLowerCase();
+                String targetName = list.get(1);
+                String caseId = list.get(2).toLowerCase();
                 if (!getConfig().contains("cases." + caseId)) {
                     sender.sendMessage(prefix + color("&cКейс с таким ID не найден в config.yml!"));
                     return true;
                 }
                 int amt = 1;
-                try { amt = Math.max(1, Integer.parseInt(List.of(args).get(3))); } catch (Exception ignored) {}
+                try { amt = Math.max(1, Integer.parseInt(list.get(3))); } catch (Exception ignored) {}
                 addKeys(targetName, caseId, amt);
                 sender.sendMessage(prefix + color("&#00FF66Выдано &f" + amt + " кл. &#00FF66от кейса &#00E5FF" + caseId + " &#00FF66игроку &f" + targetName));
                 Player online = Bukkit.getPlayerExact(targetName);
@@ -192,7 +238,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             case "reload" -> {
                 reloadConfig();
                 spawnHolograms();
-                sender.sendMessage(prefix + color("&#00FF66Конфиг MirTimeCases перезагружен!"));
+                sender.sendMessage(prefix + color("&#00FF66Конфиг MirTimeCases v2.0 перезагружен!"));
             }
         }
         return true;
@@ -201,15 +247,17 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
         if (!sender.hasPermission("mirtime.cases.admin")) return List.of();
-        if (args.length == 1) return List.of("spawn", "give", "reload");
-        if (args.length == 2 && List.of(args).get(0).equalsIgnoreCase("give")) return null;
-        if (args.length == 3 && List.of(args).get(0).equalsIgnoreCase("give")) {
+        List<String> list = Arrays.asList(args);
+        if (list.size() == 1) return List.of("spawn", "give", "reload");
+        if (list.size() == 2 && list.get(0).equalsIgnoreCase("give")) return null;
+        if (list.size() == 3 && list.get(0).equalsIgnoreCase("give")) {
             ConfigurationSection sec = getConfig().getConfigurationSection("cases");
             return (sec != null) ? new ArrayList<>(sec.getKeys(false)) : List.of();
         }
-        if (args.length == 4 && List.of(args).get(0).equalsIgnoreCase("give")) return List.of("1", "3", "5", "10");
+        if (list.size() == 4 && list.get(0).equalsIgnoreCase("give")) return List.of("1", "3", "5", "10");
         return List.of();
     }
+
     private boolean isCaseChest(Block b) {
         if (b == null) return false;
         String w = getConfig().getString("chest.world", "");
@@ -234,56 +282,132 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             e.setCancelled(true);
         }
     }
-
     private void openCasesMenu(Player p) {
-        Inventory inv = Bukkit.createInventory(null, 27, color("&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ MIR-TIME"));
-        ItemStack blue = item(Material.BLUE_STAINED_GLASS_PANE, "&#0055ff▪", null);
-        ItemStack cyan = item(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "&#00E5FF▫", null);
-        for (int s : new int[]{0,1,7,8,9,17,18,19,25,26}) inv.setItem(s, blue);
-        for (int s : new int[]{2,3,4,5,6,20,21,22,23,24}) inv.setItem(s, cyan);
+        CasesHolder holder = new CasesHolder(false);
+        Inventory inv = Bukkit.createInventory(holder, 45, color("&#0055ff&l◈ &#00E5FF&lТАЙНИК АНАРХИИ &8| &#00FF66Кейсы"));
+        holder.setInventory(inv);
+
+        ItemStack blue = item(Material.BLUE_STAINED_GLASS_PANE, "&#0055ff▪", null, false);
+        ItemStack cyan = item(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "&#00E5FF▫", null, false);
+        ItemStack dark = item(Material.BLACK_STAINED_GLASS_PANE, " ", null, false);
+
+        for (int i = 0; i < 45; i++) inv.setItem(i, dark);
+        for (int s : new int[]{0, 1, 7, 8, 9, 17, 18, 26, 27, 35, 36, 37, 43, 44}) inv.setItem(s, blue);
+        for (int s : new int[]{2, 4, 6, 38, 40, 42}) inv.setItem(s, cyan);
 
         slotToCase.clear();
         ConfigurationSection sec = getConfig().getConfigurationSection("cases");
         if (sec != null) {
             for (String key : sec.getKeys(false)) {
-                int slot = sec.getInt(key + ".slot", 13);
+                int slot = sec.getInt(key + ".slot", 22);
                 Material mat = Material.matchMaterial(sec.getString(key + ".material", "CHEST"));
                 if (mat == null) mat = Material.CHEST;
                 int count = getKeys(p.getName(), key);
 
                 List<String> lore = new ArrayList<>();
+                lore.add(color("&#0055ff&m                              "));
                 for (String line : sec.getStringList(key + ".lore")) lore.add(color(line));
-                lore.add("");
                 lore.add(color(" &#0055ff● &fВаших ключей: " + (count > 0 ? "&#00FF66&l" + count + " шт." : "&c0 шт.")));
+                lore.add(color("&#0055ff&m                              "));
 
                 if (count > 0) {
-                    lore.add(color(" &#00FF66➥ ЛКМ &f— Открыть кейс по ключу!"));
-                } else if (sec.getBoolean(key + ".token-buy.enabled", false)) {
-                    int price = sec.getInt(key + ".token-buy.price", 500);
-                    lore.add(color(" &#00E5FF➥ ПКМ &f— Купить открытие за &#00FF66" + price + " токенов&f!"));
-                } else {
-                    lore.add(color(" &7Купить ключи: &#00E5FFdon.mir-time.ru"));
+                    lore.add(color("&#00FF66[ЛКМ] &fОткрыть кейс по ключу!"));
                 }
+                if (sec.getBoolean(key + ".token-buy.enabled", false)) {
+                    int price = sec.getInt(key + ".token-buy.price", 10000);
+                    lore.add(color("&#FFD700[Shift + ЛКМ] &fОткрыть за &#00FF66" + price + " токенов (⛁)"));
+                }
+                lore.add(color("&#00E5FF[ПКМ] &fПосмотреть содержимое кейса"));
 
-                inv.setItem(slot, item(mat, sec.getString(key + ".name", key), lore));
+                inv.setItem(slot, item(mat, sec.getString(key + ".name", key), lore, count > 0));
                 slotToCase.put(slot, key);
             }
         }
         p.openInventory(inv);
     }
 
+    private void openPreviewMenu(Player p, String caseId) {
+        ConfigurationSection sec = getConfig().getConfigurationSection("cases." + caseId + ".rewards");
+        if (sec == null) return;
+
+        CasesHolder holder = new CasesHolder(true);
+        String caseTitle = getConfig().getString("cases." + caseId + ".name", "Кейс");
+        Inventory inv = Bukkit.createInventory(holder, 36, color("&#0055ff&l👁 Дроп: " + caseTitle));
+        holder.setInventory(inv);
+
+        ItemStack blue = item(Material.BLUE_STAINED_GLASS_PANE, "&#0055ff▪", null, false);
+        ItemStack dark = item(Material.BLACK_STAINED_GLASS_PANE, " ", null, false);
+        for (int i = 0; i < 36; i++) inv.setItem(i, dark);
+        for (int s : new int[]{0, 1, 7, 8, 9, 17, 18, 26, 27, 28, 34, 35}) inv.setItem(s, blue);
+
+        int[] grid = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25};
+        int idx = 0;
+        for (String rKey : sec.getKeys(false)) {
+            if (idx >= grid.length) break;
+            String rName = sec.getString(rKey + ".name", "Награда");
+            Material mat = Material.matchMaterial(sec.getString(rKey + ".material", "DIAMOND"));
+            if (mat == null) mat = Material.DIAMOND;
+            int chance = sec.getInt(rKey + ".chance", 10);
+            boolean rare = sec.getBoolean(rKey + ".broadcast", false);
+
+            List<String> lore = List.of(
+                    color(" &#0055ff● &fШанс выпадения: &#00FF66" + chance + "%"),
+                    color(rare ? " &#FFD700★ Редкий выигрыш!" : " &7Обычная награда")
+            );
+            inv.setItem(grid[idx++], item(mat, rName, lore, rare));
+        }
+
+        inv.setItem(31, item(Material.ARROW, "&#00E5FF&l⬅ Вернуться к выбору кейсов", null, false));
+        p.openInventory(inv);
+    }
     @EventHandler
     public void onMenuClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
         String title = e.getView().getTitle();
-        if (title.contains("Открытие:") || title.contains("КЕЙСЫ MIR-TIME")) e.setCancelled(true);
-        if (!title.contains("КЕЙСЫ MIR-TIME")) return;
+        if (title.contains("Открытие:")) {
+            e.setCancelled(true);
+            return;
+        }
+        if (!(e.getView().getTopInventory().getHolder() instanceof CasesHolder holder)) return;
+
+        e.setCancelled(true);
+        if (holder.isPreview) {
+            if (e.getRawSlot() == 31) {
+                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.2f);
+                openCasesMenu(p);
+            }
+            return;
+        }
 
         String caseId = slotToCase.get(e.getRawSlot());
         if (caseId == null || spinning.contains(p.getUniqueId())) return;
 
-        String prefix = color(getConfig().getString("prefix", "&#0055ff&l⚡ &#00E5FF&lMIR-TIME &8» "));
+        if (e.isRightClick() && !e.isShiftClick()) {
+            p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1.3f);
+            openPreviewMenu(p, caseId);
+            return;
+        }
+
+        String prefix = color(getConfig().getString("prefix", "&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ &8» "));
         int keys = getKeys(p.getName(), caseId);
+
+        if (e.isShiftClick()) {
+            String path = "cases." + caseId + ".token-buy";
+            if (getConfig().getBoolean(path + ".enabled", false)) {
+                int price = getConfig().getInt(path + ".price", 10000);
+                String ph = getConfig().getString(path + ".placeholder", "%playerpoints_points%");
+                double bal = getPlaceholderValue(p, ph);
+                if (bal < price) {
+                    p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                    p.sendMessage(prefix + color("&cНедостаточно токенов! Нужно: &#00E5FF" + price + " токенов&c."));
+                    return;
+                }
+                String takeCmd = getConfig().getString(path + ".take-command", "points take %player% " + price);
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), takeCmd.replace("%player%", p.getName()));
+                startRoulette(p, caseId);
+                return;
+            }
+        }
 
         if (keys > 0) {
             addKeys(p.getName(), caseId, -1);
@@ -291,24 +415,8 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             return;
         }
 
-        String path = "cases." + caseId + ".token-buy";
-        if (e.isRightClick() && getConfig().getBoolean(path + ".enabled", false)) {
-            int price = getConfig().getInt(path + ".price", 500);
-            String ph = getConfig().getString(path + ".placeholder", "%playerpoints_points%");
-            double bal = getPlaceholderValue(p, ph);
-            if (bal < price) {
-                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-                p.sendMessage(prefix + color("&cНедостаточно токенов! Нужно: &#00E5FF" + price + " токенов&c."));
-                return;
-            }
-            String takeCmd = getConfig().getString(path + ".take-command", "p take %player% " + price);
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), takeCmd.replace("%player%", p.getName()));
-            startRoulette(p, caseId);
-            return;
-        }
-
         p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-        p.sendMessage(prefix + color("&cУ вас нет ключей от этого кейса! Купить: &#00E5FFdon.mir-time.ru"));
+        p.sendMessage(prefix + color("&cУ вас нет ключей! Нажмите &#FFD700Shift + ЛКМ &cдля открытия за токены или купите на &#00E5FFdon.mir-time.ru"));
     }
 
     private record RewardEntry(String name, Material mat, int chance, boolean broadcast, List<String> commands) {}
@@ -350,10 +458,12 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
 
         String caseTitle = getConfig().getString("cases." + caseId + ".name", "Кейс");
         Inventory inv = Bukkit.createInventory(null, 27, color("&#0055ff&l⚡ Открытие: " + caseTitle));
-        ItemStack pane = item(Material.BLACK_STAINED_GLASS_PANE, " ", null);
+        ItemStack blue = item(Material.BLUE_STAINED_GLASS_PANE, "&#0055ff▪", null, false);
+        ItemStack pane = item(Material.BLACK_STAINED_GLASS_PANE, " ", null, false);
         for (int i = 0; i < 27; i++) inv.setItem(i, pane);
-        inv.setItem(4, item(Material.HOPPER, "&#00FF66&l▼ ВАШ ВЫИГРЫШ ▼", null));
-        inv.setItem(22, item(Material.NETHER_STAR, "&#00E5FF&l▲ MIR-TIME ▲", null));
+        for (int s : new int[]{0, 1, 7, 8, 18, 19, 25, 26}) inv.setItem(s, blue);
+        inv.setItem(4, item(Material.HOPPER, "&#00FF66&l▼ ВАШ ВЫИГРЫШ ▼", null, true));
+        inv.setItem(22, item(Material.END_PORTAL_FRAME, "&#00E5FF&l▲ ТАЙНИК АНАРХИИ ▲", null, true));
 
         p.openInventory(inv);
         spinning.add(p.getUniqueId());
@@ -375,14 +485,15 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
 
                 for (int slot = 9; slot <= 17; slot++) {
                     RewardEntry re = tape.get(step + (slot - 9));
-                    inv.setItem(slot, item(re.mat, re.name, List.of("&7Приз из кейса " + caseTitle)));
+                    inv.setItem(slot, item(re.mat, re.name, List.of("&7Приз из " + caseTitle), slot == 13));
                 }
                 p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
 
                 if (step >= 24) {
                     cancel();
                     spinning.remove(p.getUniqueId());
-                    p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f);
+                    p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
+                    p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1.2, 0), 35, 0.5, 0.5, 0.5, 0.2);
                     p.sendMessage(color(getConfig().getString("prefix") + "&#00FF66Поздравляем! Вы выиграли: " + finalWinner.name));
 
                     if (finalWinner.broadcast) {
@@ -403,7 +514,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         }.runTaskTimer(this, 0L, 2L);
     }
 
-    private ItemStack item(Material mat, String name, List<String> lore) {
+    private ItemStack item(Material mat, String name, List<String> lore, boolean glow) {
         ItemStack is = new ItemStack(mat);
         ItemMeta meta = is.getItemMeta();
         if (meta != null) {
@@ -413,6 +524,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 for (String s : lore) list.add(color(s));
                 meta.setLore(list);
             }
+            if (glow) meta.addEnchant(Enchantment.UNBREAKING, 1, true);
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS);
             is.setItemMeta(meta);
         }
