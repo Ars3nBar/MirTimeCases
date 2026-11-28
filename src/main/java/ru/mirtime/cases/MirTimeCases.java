@@ -432,21 +432,6 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
     }
     private record RewardEntry(String name, Material mat, int chance, boolean broadcast, List<String> commands) {}
 
-    private BlockDisplay spawnPart(World w, Location loc, Material mat, Vector3f scale, float rotY, boolean glow) {
-        BlockDisplay bd = (BlockDisplay) w.spawnEntity(loc, EntityType.BLOCK_DISPLAY);
-        bd.setBlock(Bukkit.createBlockData(mat));
-        bd.setBrightness(new Display.Brightness(15, 15));
-        bd.setGlowing(glow);
-        bd.addScoreboardTag("mt_case_anim");
-        bd.setTransformation(new Transformation(
-                new Vector3f(-scale.x / 2f, -scale.y / 2f, -scale.z / 2f),
-                new AxisAngle4f(rotY, 0f, 1f, 0f),
-                scale,
-                new AxisAngle4f(0f, 0f, 1f, 0f)
-        ));
-        return bd;
-    }
-
     private void startHorizontalCasinoRoulette(Player p, String caseId) {
         ConfigurationSection sec = getConfig().getConfigurationSection("cases." + caseId + ".rewards");
         if (sec == null) return;
@@ -476,8 +461,8 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             }
         }
 
-        // Индивидуальные настройки 3D-рулетки под каждый тир кейса (cheap / medium / expensive)
-        final int tier; // 1 = Базовый, 2 = Продвинутый, 3 = Легендарный
+        // Уровень зрелищности под тир кейса: 1 = Базовый, 2 = Продвинутый, 3 = Легендарный
+        final int tier;
         if (caseId.equalsIgnoreCase("expensive")) {
             tier = 3;
         } else if (caseId.equalsIgnoreCase("medium")) {
@@ -486,16 +471,10 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             tier = 1;
         }
 
-        final int sectors = (tier == 3) ? 16 : ((tier == 2) ? 12 : 8);
-        final double rimRadius = (tier == 3) ? 2.35 : ((tier == 2) ? 1.95 : 1.55);
-        final double itemRadius = rimRadius - 0.52;
-        final int spinDuration = (tier == 3) ? 140 : ((tier == 2) ? 110 : 80);
-        final int fullSpins = (tier == 3) ? 7 : ((tier == 2) ? 5 : 3);
-
-        final Material matA = (tier == 3) ? Material.GOLD_BLOCK : ((tier == 2) ? Material.BLUE_CONCRETE : Material.LIME_CONCRETE);
-        final Material matB = (tier == 3) ? Material.NETHERITE_BLOCK : ((tier == 2) ? Material.CYAN_CONCRETE : Material.GRAY_CONCRETE);
-        final Material pinMat = (tier == 3) ? Material.SEA_LANTERN : ((tier == 2) ? Material.GLOWSTONE : Material.END_ROD);
-        final Particle trailParticle = (tier == 3) ? Particle.FLAME : ((tier == 2) ? Particle.SOUL_FIRE_FLAME : Particle.END_ROD);
+        final int count = (tier == 3) ? 12 : ((tier == 2) ? 10 : 8);
+        final double radius = (tier == 3) ? 2.15 : ((tier == 2) ? 1.85 : 1.60);
+        final int spinDuration = (tier == 3) ? 130 : ((tier == 2) ? 105 : 80);
+        final int fullSpins = (tier == 3) ? 6 : ((tier == 2) ? 4 : 3);
 
         Location pedestal = getPedestalLocation();
         final boolean usePedestal = (pedestal != null
@@ -506,41 +485,42 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
 
         if (usePedestal) pedestalBusy = true;
 
-        // Горизонтальный стол рулетки лежит на высоте Y + 1.15 над рамкой портала
         Location center = usePedestal
-                ? pedestal.clone().add(0, 1.15, 0)
-                : p.getLocation().add(p.getLocation().getDirection().setY(0).normalize().multiply(2.8)).add(0, 1.15, 0);
+                ? pedestal.clone().add(0, 1.35, 0)
+                : p.getLocation().add(p.getLocation().getDirection().setY(0).normalize().multiply(2.6)).add(0, 1.35, 0);
 
         World world = center.getWorld();
         if (world == null) return;
 
-        // Угол со стороны игрока, где стоит указатель-стрелка над горизонтальным столом
+        // Позиция единственного указателя выигрыша — ровно со стороны игрока
         final double pointerAngle = Math.atan2(p.getLocation().getZ() - center.getZ(), p.getLocation().getX() - center.getX());
+        final Location pointerLoc = center.clone().add(Math.cos(pointerAngle) * radius, 0.72, Math.sin(pointerAngle) * radius);
 
-        List<RewardEntry> sectorItems = new ArrayList<>();
+        List<RewardEntry> ringItems = new ArrayList<>();
         Random rnd = new Random();
-        for (int i = 0; i < sectors; i++) {
-            sectorItems.add(i == 0 ? winner : pool.get(rnd.nextInt(pool.size())));
+        for (int i = 0; i < count; i++) {
+            ringItems.add(i == 0 ? winner : pool.get(rnd.nextInt(pool.size())));
         }
 
         List<Entity> allEntities = new ArrayList<>();
-        List<BlockDisplay> rimBlocks = new ArrayList<>();
-        List<BlockDisplay> dividerPins = new ArrayList<>();
-        List<BlockDisplay> spokes = new ArrayList<>();
         List<ItemDisplay> itemDisplays = new ArrayList<>();
+        List<ArmorStand> itemLabels = new ArrayList<>();
 
-        // 1. Центральная ступица стола (Маяк / Морской фонарь)
-        BlockDisplay hub = spawnPart(world, center, tier == 3 ? Material.BEACON : Material.SEA_LANTERN,
-                new Vector3f(0.55f, 0.35f, 0.55f), 0f, true);
-        allEntities.add(hub);
+        // Единственный блок-указатель сверху со стороны игрока, показывающий точку выигрыша
+        BlockDisplay pointerBlock = (BlockDisplay) world.spawnEntity(pointerLoc, EntityType.BLOCK_DISPLAY);
+        pointerBlock.setBlock(Bukkit.createBlockData(tier == 3 ? Material.GOLD_BLOCK : (tier == 2 ? Material.DIAMOND_BLOCK : Material.EMERALD_BLOCK)));
+        pointerBlock.setBrightness(new Display.Brightness(15, 15));
+        pointerBlock.setGlowing(true);
+        pointerBlock.addScoreboardTag("mt_case_anim");
+        pointerBlock.setTransformation(new Transformation(
+                new Vector3f(-0.14f, -0.14f, -0.14f),
+                new AxisAngle4f((float) -pointerAngle, 0f, 1f, 0f),
+                new Vector3f(0.28f, 0.28f, 0.28f),
+                new AxisAngle4f((float) (Math.PI / 4.0), 1f, 0f, 1f)
+        ));
+        allEntities.add(pointerBlock);
 
-        // 2. Указатель-стрелка над краем горизонтального стола со стороны игрока
-        Location pointerLoc = center.clone().add(Math.cos(pointerAngle) * (rimRadius + 0.15), 0.52, Math.sin(pointerAngle) * (rimRadius + 0.15));
-        BlockDisplay pointer = spawnPart(world, pointerLoc, tier == 3 ? Material.REDSTONE_BLOCK : Material.EMERALD_BLOCK,
-                new Vector3f(0.24f, 0.45f, 0.24f), (float) -pointerAngle, true);
-        allEntities.add(pointer);
-
-        ArmorStand winTag = (ArmorStand) world.spawnEntity(pointerLoc.clone().add(0, 0.45, 0), EntityType.ARMOR_STAND);
+        ArmorStand winTag = (ArmorStand) world.spawnEntity(pointerLoc.clone().add(0, 0.22, 0), EntityType.ARMOR_STAND);
         winTag.setVisible(false);
         winTag.setGravity(false);
         winTag.setMarker(true);
@@ -549,42 +529,39 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         winTag.addScoreboardTag("mt_case_anim");
         allEntities.add(winTag);
 
-        // 3. Собираем горизонтальный 3D-диск из микро-блоков (повёрнуто на 90° в горизонтальную плоскость XZ)
-        float segWidth = (float) ((2 * Math.PI * rimRadius) / sectors) * 0.92f;
-        for (int i = 0; i < sectors; i++) {
-            Material rMat = (i == 0) ? Material.DIAMOND_BLOCK : ((i % 2 == 0) ? matA : matB);
-            BlockDisplay rim = spawnPart(world, center, rMat, new Vector3f(0.42f, 0.22f, segWidth), 0f, i == 0 || tier == 3);
-            rimBlocks.add(rim);
-            allEntities.add(rim);
+        // Создаём только чистые 3D-предметы по кругу (без лишних блоков)
+        for (int i = 0; i < count; i++) {
+            double a = pointerAngle + (2 * Math.PI * i) / count;
+            Location spawnLoc = center.clone().add(Math.cos(a) * radius, 0, Math.sin(a) * radius);
 
-            BlockDisplay pin = spawnPart(world, center, pinMat, new Vector3f(0.48f, 0.32f, 0.12f), 0f, true);
-            dividerPins.add(pin);
-            allEntities.add(pin);
-
-            BlockDisplay spoke = spawnPart(world, center, tier == 3 ? Material.ORANGE_STAINED_GLASS : Material.LIGHT_BLUE_STAINED_GLASS,
-                    new Vector3f((float) (rimRadius - 0.3), 0.10f, 0.14f), 0f, false);
-            spokes.add(spoke);
-            allEntities.add(spoke);
-
-            ItemDisplay id = (ItemDisplay) world.spawnEntity(center, EntityType.ITEM_DISPLAY);
-            id.setItemStack(item(sectorItems.get(i).mat, sectorItems.get(i).name, null, true));
+            ItemDisplay id = (ItemDisplay) world.spawnEntity(spawnLoc, EntityType.ITEM_DISPLAY);
+            id.setItemStack(item(ringItems.get(i).mat, ringItems.get(i).name, null, true));
             id.setBrightness(new Display.Brightness(15, 15));
             id.addScoreboardTag("mt_case_anim");
             itemDisplays.add(id);
             allEntities.add(id);
+
+            ArmorStand label = (ArmorStand) world.spawnEntity(spawnLoc.clone().add(0, 0.35, 0), EntityType.ARMOR_STAND);
+            label.setVisible(false);
+            label.setGravity(false);
+            label.setMarker(true);
+            label.setCustomName(color(ringItems.get(i).name));
+            label.setCustomNameVisible(true);
+            label.addScoreboardTag("mt_case_anim");
+            itemLabels.add(label);
+            allEntities.add(label);
         }
 
         String caseTitle = getConfig().getString("cases." + caseId + ".name", "Кейс");
         spinning.add(p.getUniqueId());
-        world.playSound(center, tier == 3 ? Sound.ENTITY_WITHER_SPAWN : Sound.BLOCK_BEACON_ACTIVATE, 0.9f, tier == 3 ? 1.4f : 1.1f);
-        p.sendTitle(color(tier == 3 ? "&#FFD700&l👑 ЛЕГЕНДАРНЫЙ БАРАБАН" : "&#0055ff&l⚡ &#00E5FF&lРУЛЕТКА MIR-TIME"), color(caseTitle), 5, 45, 10);
+        world.playSound(center, tier == 3 ? Sound.ENTITY_WITHER_SPAWN : Sound.BLOCK_BEACON_ACTIVATE, 0.85f, tier == 3 ? 1.4f : 1.15f);
+        p.sendTitle(color(tier == 3 ? "&#FFD700&l👑 ЛЕГЕНДАРНЫЙ РОЗЫГРЫШ" : "&#0055ff&l⚡ &#00E5FF&lОТКРЫТИЕ КЕЙСА"), color(caseTitle), 5, 45, 10);
 
-        // Финальный угол: сектор 0 (winner) останавливается точно под pointerAngle
         final double targetStopAngle = pointerAngle + (Math.PI * 2.0 * fullSpins);
         RewardEntry finalWinner = winner;
         new BukkitRunnable() {
             int tick = 0;
-            int lastSectorPassed = -1;
+            int lastPassed = -1;
 
             @Override
             public void run() {
@@ -594,92 +571,79 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 double eased = 1.0 - Math.pow(1.0 - progress, 3.0);
                 double currentAngle = targetStopAngle * eased;
 
-                int currentSector = (int) Math.floor((currentAngle * sectors) / (2 * Math.PI));
-                float kickY = 0f;
-                if (currentSector != lastSectorPassed && tick <= spinDuration) {
-                    lastSectorPassed = currentSector;
-                    kickY = 0.22f;
-                    world.playSound(pointerLoc, Sound.BLOCK_NOTE_BLOCK_HAT, 0.9f, tier == 3 ? 1.8f : 1.4f);
+                int passed = (int) Math.floor((currentAngle * count) / (2 * Math.PI));
+                float kick = 0f;
+                if (passed != lastPassed && tick <= spinDuration) {
+                    lastPassed = passed;
+                    kick = 0.16f;
+                    world.playSound(pointerLoc, Sound.BLOCK_NOTE_BLOCK_PLING, 0.85f, tier == 3 ? 1.7f : 1.35f);
                 }
-                pointer.teleport(pointerLoc.clone().add(0, kickY, 0));
 
-                // Вращаем все 3D-детали в горизонтальной плоскости XZ (на 90 градусов от вертикали)
-                for (int i = 0; i < sectors; i++) {
-                    double segAngle = currentAngle + (2 * Math.PI * i) / sectors;
-                    double divAngle = segAngle + (Math.PI / sectors);
+                pointerBlock.teleport(pointerLoc.clone().add(0, kick, 0));
+                pointerBlock.setTransformation(new Transformation(
+                        new Vector3f(-0.14f, -0.14f, -0.14f),
+                        new AxisAngle4f(tick * 0.12f, 0f, 1f, 0f),
+                        new Vector3f(0.28f, 0.28f, 0.28f),
+                        new AxisAngle4f((float) (Math.PI / 4.0), 1f, 0f, 1f)
+                ));
 
-                    // 1. Сектор внешнего обода стола
-                    Location rimLoc = center.clone().add(Math.cos(segAngle) * rimRadius, 0, Math.sin(segAngle) * rimRadius);
-                    rimBlocks.get(i).teleport(rimLoc);
-                    rimBlocks.get(i).setTransformation(new Transformation(
-                            new Vector3f(-0.21f, -0.11f, -segWidth / 2f),
-                            new AxisAngle4f((float) -segAngle, 0f, 1f, 0f),
-                            new Vector3f(0.42f, 0.22f, segWidth),
-                            new AxisAngle4f(0f, 0f, 1f, 0f)
-                    ));
+                // Горизонтальная карусель предметов (повёрнута на 90° вокруг кейса)
+                for (int i = 0; i < count; i++) {
+                    double a = currentAngle + (2 * Math.PI * i) / count;
+                    double rx = center.getX() + Math.cos(a) * radius;
+                    double rz = center.getZ() + Math.sin(a) * radius;
+                    double ry = center.getY() + Math.sin(tick * 0.14 + i) * 0.07;
 
-                    // 2. Разделительный штырь между секторами
-                    Location pinLoc = center.clone().add(Math.cos(divAngle) * (rimRadius + 0.04), 0.05, Math.sin(divAngle) * (rimRadius + 0.04));
-                    dividerPins.get(i).teleport(pinLoc);
-                    dividerPins.get(i).setTransformation(new Transformation(
-                            new Vector3f(-0.24f, -0.16f, -0.06f),
-                            new AxisAngle4f((float) -divAngle, 0f, 1f, 0f),
-                            new Vector3f(0.48f, 0.32f, 0.12f),
-                            new AxisAngle4f(0f, 0f, 1f, 0f)
-                    ));
-
-                    // 3. Радиальная спица от центра к ободу
-                    double spokeMid = (rimRadius - 0.25) / 2.0;
-                    Location spokeLoc = center.clone().add(Math.cos(segAngle) * spokeMid, -0.02, Math.sin(segAngle) * spokeMid);
-                    spokes.get(i).teleport(spokeLoc);
-                    spokes.get(i).setTransformation(new Transformation(
-                            new Vector3f((float) -spokeMid, -0.05f, -0.07f),
-                            new AxisAngle4f((float) -segAngle, 0f, 1f, 0f),
-                            new Vector3f((float) (rimRadius - 0.25), 0.10f, 0.14f),
-                            new AxisAngle4f(0f, 0f, 1f, 0f)
-                    ));
-
-                    // 4. 3D-предмет, лежащий/парящий на своей ячейке стола
-                    Location itemLoc = center.clone().add(Math.cos(segAngle) * itemRadius, 0.34, Math.sin(segAngle) * itemRadius);
+                    Location itemLoc = new Location(world, rx, ry, rz);
                     itemDisplays.get(i).teleport(itemLoc);
                     itemDisplays.get(i).setTransformation(new Transformation(
                             new Vector3f(0f, 0f, 0f),
-                            new AxisAngle4f((float) (-segAngle + Math.PI / 2.0), 0f, 1f, 0f),
-                            new Vector3f(0.55f, 0.55f, 0.55f),
+                            new AxisAngle4f((float) (-a + Math.PI / 2.0), 0f, 1f, 0f),
+                            new Vector3f(0.62f, 0.62f, 0.62f),
                             new AxisAngle4f(0f, 0f, 1f, 0f)
                     ));
+                    itemLabels.get(i).teleport(itemLoc.clone().add(0, 0.36, 0));
                 }
 
-                // Эффекты по тирам во время вращения
+                // Спецэффекты по тирам во время вращения
                 if (tick <= spinDuration) {
                     if (tier == 3 && tick % 2 == 0) {
-                        double fireA = tick * 0.45;
-                        world.spawnParticle(Particle.FLAME, center.clone().add(Math.cos(fireA) * rimRadius, 0.3, Math.sin(fireA) * rimRadius), 3, 0.05, 0.15, 0.05, 0.02);
-                        world.spawnParticle(Particle.SOUL_FIRE_FLAME, center.clone().add(Math.cos(-fireA) * rimRadius, 0.3, Math.sin(-fireA) * rimRadius), 3, 0.05, 0.15, 0.05, 0.02);
+                        double fa = tick * 0.4;
+                        world.spawnParticle(Particle.FLAME, center.clone().add(Math.cos(fa) * radius, 0, Math.sin(fa) * radius), 3, 0.05, 0.1, 0.05, 0.01);
+                        world.spawnParticle(Particle.SOUL_FIRE_FLAME, center.clone().add(Math.cos(-fa) * radius, 0, Math.sin(-fa) * radius), 3, 0.05, 0.1, 0.05, 0.01);
                     } else if (tier == 2 && tick % 3 == 0) {
-                        world.spawnParticle(trailParticle, center.clone().add(0, 0.25, 0), 4, 0.6, 0.1, 0.6, 0.01);
+                        world.spawnParticle(Particle.SOUL_FIRE_FLAME, center, 3, 0.5, 0.2, 0.5, 0.01);
                     } else if (tier == 1 && tick % 5 == 0) {
-                        world.spawnParticle(trailParticle, center.clone().add(0, 0.25, 0), 2, 0.4, 0.1, 0.4, 0.01);
+                        world.spawnParticle(Particle.END_ROD, center, 2, 0.4, 0.2, 0.4, 0.01);
                     }
                 }
 
-                // Момент остановки барабана
+                // Момент остановки ровно на победном предмете под указателем
                 if (tick == spinDuration) {
                     winTag.setCustomName(color("&#FFD700&l★ " + finalWinner.name + " &#FFD700&l★"));
+                    Location winPos = itemDisplays.get(0).getLocation();
+
+                    for (int i = 1; i < count; i++) {
+                        if (itemDisplays.get(i).isValid()) {
+                            world.spawnParticle(Particle.CLOUD, itemDisplays.get(i).getLocation(), 5, 0.1, 0.1, 0.1, 0.02);
+                            itemDisplays.get(i).remove();
+                        }
+                        if (itemLabels.get(i).isValid()) itemLabels.get(i).remove();
+                    }
 
                     if (tier == 3) {
                         world.strikeLightningEffect(center);
-                        world.strikeLightningEffect(pointerLoc);
-                        world.spawnParticle(Particle.TOTEM_OF_UNDYING, center.clone().add(0, 0.6, 0), 90, 1.2, 0.8, 1.2, 0.3);
-                        world.spawnParticle(Particle.DRAGON_BREATH, center.clone().add(0, 0.4, 0), 50, 1.1, 0.3, 1.1, 0.05);
+                        world.strikeLightningEffect(winPos);
+                        world.spawnParticle(Particle.TOTEM_OF_UNDYING, winPos, 85, 0.9, 0.8, 0.9, 0.3);
+                        world.spawnParticle(Particle.DRAGON_BREATH, center, 45, 1.0, 0.3, 1.0, 0.04);
                         world.playSound(center, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.3f, 1.0f);
                         world.playSound(center, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.3f);
                     } else if (tier == 2) {
-                        world.strikeLightningEffect(pointerLoc);
-                        world.spawnParticle(Particle.TOTEM_OF_UNDYING, pointerLoc, 45, 0.6, 0.6, 0.6, 0.2);
+                        world.strikeLightningEffect(winPos);
+                        world.spawnParticle(Particle.TOTEM_OF_UNDYING, winPos, 45, 0.6, 0.6, 0.6, 0.2);
                         world.playSound(center, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.1f, 1.2f);
                     } else {
-                        world.spawnParticle(Particle.HAPPY_VILLAGER, pointerLoc, 25, 0.5, 0.4, 0.5, 0.1);
+                        world.spawnParticle(Particle.HAPPY_VILLAGER, winPos, 25, 0.4, 0.4, 0.4, 0.1);
                         world.playSound(center, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.3f);
                     }
 
@@ -694,23 +658,27 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                     }
                 }
 
-                // Взлёт и вращение победного предмета над столом после остановки
+                // Плавное парение и увеличение выигранного предмета перед игроком
                 if (tick > spinDuration && tick < spinDuration + 45) {
                     ItemDisplay winItem = itemDisplays.get(0);
-                    double lift = (tick - spinDuration) * 0.025;
-                    winItem.teleport(pointerLoc.clone().add(0, 0.15 + lift, 0));
-                    float pulse = 0.72f + (float) Math.sin(tick * 0.35) * 0.12f;
-                    winItem.setTransformation(new Transformation(
-                            new Vector3f(0f, 0f, 0f),
-                            new AxisAngle4f(tick * 0.2f, 0f, 1f, 0f),
-                            new Vector3f(pulse, pulse, pulse),
-                            new AxisAngle4f(0f, 0f, 1f, 0f)
-                    ));
+                    if (winItem.isValid()) {
+                        Location curLoc = winItem.getLocation();
+                        curLoc.setY(center.getY() + 0.25 + Math.sin(tick * 0.25) * 0.08);
+                        winItem.teleport(curLoc);
+                        itemLabels.get(0).teleport(curLoc.clone().add(0, 0.42, 0));
+
+                        float pulse = 0.85f + (float) Math.sin(tick * 0.35) * 0.12f;
+                        winItem.setTransformation(new Transformation(
+                                new Vector3f(0f, 0f, 0f),
+                                new AxisAngle4f(tick * 0.22f, 0f, 1f, 0f),
+                                new Vector3f(pulse, pulse, pulse),
+                                new AxisAngle4f(0f, 0f, 1f, 0f)
+                        ));
+                    }
                 }
 
-                // Финал: убираем 3D-стол со вспышкой
+                // Финал: убираем указатель и победный стенд
                 if (tick >= spinDuration + 45) {
-                    world.spawnParticle(Particle.END_ROD, center.clone().add(0, 0.3, 0), 30, 1.2, 0.4, 1.2, 0.04);
                     for (Entity ent : allEntities) {
                         if (ent.isValid()) ent.remove();
                     }
