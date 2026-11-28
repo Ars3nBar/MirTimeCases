@@ -1,79 +1,293 @@
-#    __  __ _        _____ _                
-#   |  \/  (_)_ __  |_   _(_)_ __ ___   ___ 
-#   | |\/| | | '__|   | | | | '_ ` _ \ / _ \
-#   | |  | | | |      | | | | | | | | |  __/
-#   |_|  |_|_|_|      |_| |_|_| |_| |_|\___|
-#                                           
-#   Project: Mir Time | Author: Ars3nBar
+prefix: "&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ &8» "
 
-prefix: "&#0055ff&l⚡ &#00E5FF&lMIR-TIME &8» "
-
-# Координаты сундука кейсов (устанавливаются автоматически в игре командой /cases spawn)
 chest:
-  world: "spawn"
+  world: "game"
   x: 0
   y: 80
   z: 0
 
-# ==========================================================
-# КОНСТРУКТОР КЕЙСОВ
-# Сейчас настроен 1 кейс (artifacts). Чтобы добавить ещё один,
-# просто скопируйте этот блок с новым ID и поменяйте призы!
-# ==========================================================
 cases:
-  artifacts:
-    name: "&#0055ff&l⚡ &#00E5FF&lКЕЙС АРТЕФАКТОВ И РЕСУРСОВ"
-    material: "ENDER_CHEST"
-    slot: 13
+  # === 1. ДЕШЁВЫЙ ТИР: БАЗОВЫЙ КЕЙС АРТЕФАКТОВ ===
+  cheap:
+    slot: 20
+    material: ENDER_CHEST
+    name: "&#00FF66&l⚡ &#00E5FF&lБАЗОВЫЙ КЕЙС АРТЕФАКТОВ"
+    lore:
+      - "&7Доступные расходники, инструменты и талисманы."
+      - "&#0055ff● &fСегмент: &#00FF66Начальный / Базовый"
     token-buy:
       enabled: true
+      price: 5000
       placeholder: "%playerpoints_points%"
-      price: 500
-      take-command: "p take %player% 500"
-    lore:
-      - "&7Выбей горы алмазов или редкие"
-      - "&#00E5FF&lуникальные артефакты &7сервера!"
-      - ""
-      - "&fВозможный дроп:"
-      - " &b▪ &fАлмазы (x16 / x32) &7— &aЧасто"
-      - " &b▪ &fЗолотые яблоки (x4) &7— &aЧасто"
-      - " &6▪ &eТрапка Бога &7— &6Редко"
-      - " &c▪ &cЯдерный Схлоп &7— &cОчень редко"
-      - " &a▪ &aПламенный Тотем Призыва &7— &d&lЛегендарно"
+      take-command: "points take %player% 5000"
     rewards:
-      diamonds16:
-        name: "&b&l16 Алмазов"
-        material: "DIAMOND"
-        chance: 45
+      c1:
+        name: "&#00FF66&l🕊 Перо Побега &7(x2)"
+        material: FEATHER
+        chance: 14
         broadcast: false
-        commands: ["give %player% diamond 16"]
-      diamonds32:
-        name: "&#00E5FF&l32 Алмаза"
-        material: "DIAMOND_BLOCK"
-        chance: 25
+        commands: ["mtitems give %player% escape_feather 2"]
+      c2:
+        name: "&#00E5FF&l⚡ Мгновенный Пёрл &7(x2)"
+        material: ENDER_PEARL
+        chance: 14
         broadcast: false
-        commands: ["give %player% diamond 32"]
-      gapples:
-        name: "&e&l4 Золотых яблока"
-        material: "GOLDEN_APPLE"
-        chance: 15
+        commands: ["mtitems give %player% flash_pearl 2"]
+      c3:
+        name: "&#0055ff&l🌉 Мост Строителя &7(x2)"
+        material: CRYING_OBSIDIAN
+        chance: 12
         broadcast: false
-        commands: ["give %player% golden_apple 4"]
-      trapka:
-        name: "&#FFD700&l📦 Трапка «Бога»"
-        material: "NETHERITE_SCRAP"
+        commands: ["mtitems give %player% auto_bridge 2"]
+      c4:
+        name: "&#00FF66&l🌾 Мотыга Фермера 5x5"
+        material: DIAMOND_HOE
+        chance: 11
+        broadcast: false
+        commands: ["mtitems give %player% farmer_hoe 1"]
+      c5:
+        name: "&5&l🔨 Крушитель Обсидиана"
+        material: GOLDEN_PICKAXE
+        chance: 10
+        broadcast: false
+        commands: ["mtitems give %player% obsidian_breaker 1"]
+      c6:
+        name: "&#00E5FF&l💧 Тотем Очищения"
+        material: TOTEM_OF_UNDYING
+        chance: 9
+        broadcast: false
+        commands: ["mtitems give %player% cleanse_totem 1"]
+      c7:
+        name: "&e&l👁 Дезориентация"
+        material: ENDER_EYE
+        chance: 8
+        broadcast: false
+        commands: ["mtitems give %player% disorient 1"]
+      c8:
+        name: "&#0055ff&l⬛ Обсидиановая Трапка"
+        material: OBSIDIAN
+        chance: 7
+        broadcast: false
+        commands: ["mtitems give %player% trapka 1"]
+      c9:
+        name: "&#FFD700&l💰 Талисман Богатства"
+        material: GOLD_NUGGET
+        chance: 6
+        broadcast: false
+        commands: ["mtitems give %player% talisman_wealth 1"]
+      c10:
+        name: "&#00E5FF&l⚡ Талисман Скорости"
+        material: LIGHT_BLUE_DYE
+        chance: 5
+        broadcast: false
+        commands: ["mtitems give %player% talisman_speed 1"]
+      c11:
+        name: "&c&l🔥 Талисман Ярости"
+        material: RED_DYE
+        chance: 4
+        broadcast: false
+        commands: ["mtitems give %player% talisman_rage 1"]
+
+  # === 2. СРЕДНИЙ ТИР: ПРОДВИНУТЫЙ КЕЙС АРТЕФАКТОВ ===
+  medium:
+    slot: 22
+    material: RESPAWN_ANCHOR
+    name: "&#00E5FF&l💎 &#0055ff&lПРОДВИНУТЫЙ КЕЙС АРТЕФАКТОВ"
+    lore:
+      - "&7Боевое оружие, броня, буры и редкие способности."
+      - "&#0055ff● &fСегмент: &#00E5FFСредний / Боевой"
+    token-buy:
+      enabled: true
+      price: 15000
+      placeholder: "%playerpoints_points%"
+      take-command: "points take %player% 15000"
+    rewards:
+      m1:
+        name: "&d&l🪝 Гарпун Бездны"
+        material: FISHING_ROD
+        chance: 11
+        broadcast: false
+        commands: ["mtitems give %player% vortex_hook 1"]
+      m2:
+        name: "&8&l👤 Плащ Тени"
+        material: PHANTOM_MEMBRANE
+        chance: 10
+        broadcast: false
+        commands: ["mtitems give %player% shadow_cloak 1"]
+      m3:
+        name: "&#00FF66&l👁 Око Охотника"
+        material: RECOVERY_COMPASS
+        chance: 10
+        broadcast: false
+        commands: ["mtitems give %player% xray_compass 1"]
+      m4:
+        name: "&#00E5FF&l🧲 Магнитная Кирка"
+        material: DIAMOND_PICKAXE
+        chance: 9
+        broadcast: false
+        commands: ["mtitems give %player% magnet_pickaxe 1"]
+      m5:
+        name: "&#00E5FF&l❄ Ледяной Посох"
+        material: BLAZE_ROD
+        chance: 9
+        broadcast: false
+        commands: ["mtitems give %player% frost_staff 1"]
+      m6:
+        name: "&d&l🌀 Грави-Булава"
+        material: MACE
+        chance: 8
+        broadcast: false
+        commands: ["mtitems give %player% gravity_mace 1"]
+      m7:
+        name: "&#FF2A55&l☢ Термоядерный Заряд &7(x2)"
+        material: TNT
         chance: 8
         broadcast: true
-        commands: ["mtitems give %player% trapka 1"]
-      cataclysm:
-        name: "&c&l💥 Ядерный Схлоп"
-        material: "TNT"
+        commands: ["mtitems give %player% nuke_tnt 2"]
+      m8:
+        name: "&c&l🩸 Клинок Вампира"
+        material: NETHERITE_SWORD
+        chance: 7
+        broadcast: true
+        commands: ["mtitems give %player% vampire_blade 1"]
+      m9:
+        name: "&#00E5FF&l⚡ Молот Тора"
+        material: NETHERITE_AXE
+        chance: 6
+        broadcast: true
+        commands: ["mtitems give %player% thor_axe 1"]
+      m10:
+        name: "&#00E5FF&l🔱 Трезубец Посейдона"
+        material: TRIDENT
+        chance: 6
+        broadcast: true
+        commands: ["mtitems give %player% lightning_trident 1"]
+      m11:
+        name: "&#00E5FF&l👟 Ботинки Гермеса"
+        material: NETHERITE_BOOTS
         chance: 5
         broadcast: true
-        commands: ["mtitems give %player% cataclysm 1"]
-      totem:
-        name: "&#00FF66&l🔥 Пламенный Тотем Призыва"
-        material: "TOTEM_OF_UNDYING"
+        commands: ["mtitems give %player% hermes_boots 1"]
+      m12:
+        name: "&#0055ff&l🛡 Нагрудник Титана"
+        material: NETHERITE_CHESTPLATE
+        chance: 4
+        broadcast: true
+        commands: ["mtitems give %player% titan_chest 1"]
+      m13:
+        name: "&#FF2A55&l⛏ Бур 3x3"
+        material: NETHERITE_PICKAXE
+        chance: 4
+        broadcast: true
+        commands: ["mtitems give %player% drill_pickaxe 1"]
+      m14:
+        name: "&#00FF66&l🕸 Кирка Спавнеров"
+        material: IRON_PICKAXE
+        chance: 3
+        broadcast: true
+        commands: ["mtitems give %player% spawner_silk 1"]
+
+  # === 3. ДОРОГОЙ ТИР: ЛЕГЕНДАРНЫЙ КЕЙС АРТЕФАКТОВ ===
+  expensive:
+    slot: 24
+    material: BEACON
+    name: "&#FFD700&l👑 &#FF2A55&lЛЕГЕНДАРНЫЙ КЕЙС АРТЕФАКТОВ"
+    lore:
+      - "&7Самые дорогие артефакты и полные сеты X–XV!"
+      - "&#0055ff● &fСегмент: &#FFD700Элитный / Максимальный"
+    token-buy:
+      enabled: true
+      price: 35000
+      placeholder: "%playerpoints_points%"
+      take-command: "points take %player% 35000"
+    rewards:
+      e1:
+        name: "&#00E5FF&l⏳ Часы Хроноса"
+        material: CLOCK
+        chance: 14
+        broadcast: true
+        commands: ["mtitems give %player% chrono_watch 1"]
+      e2:
+        name: "&5&l🌌 Сингулярность (Чёрная Дыра)"
+        material: ENDER_CHEST
+        chance: 13
+        broadcast: true
+        commands: ["mtitems give %player% black_hole 1"]
+      e3:
+        name: "&#00E5FF&l🛡 Эгида Титана"
+        material: BEACON
+        chance: 12
+        broadcast: true
+        commands: ["mtitems give %player% bedrock_shield 1"]
+      e4:
+        name: "&#FF8800&l🔥 Перо Феникса"
+        material: BLAZE_POWDER
+        chance: 11
+        broadcast: true
+        commands: ["mtitems give %player% phoenix_totem 1"]
+      e5:
+        name: "&d&l🐉 Элитры Дракона"
+        material: ELYTRA
+        chance: 10
+        broadcast: true
+        commands: ["mtitems give %player% dragon_elytra 1"]
+      e6:
+        name: "&#9400d3&l⛪ Полный сет «ХРИСТИАНИНА» | X"
+        material: DIAMOND_CHESTPLATE
+        chance: 9
+        broadcast: true
+        commands:
+          - "mtitems give %player% christian_helmet 1"
+          - "mtitems give %player% christian_chestplate 1"
+          - "mtitems give %player% christian_leggings 1"
+          - "mtitems give %player% christian_boots 1"
+          - "mtitems give %player% christian_sword 1"
+      e7:
+        name: "&#00bfff&l👑 Полный сет «КОРОЛЯ» | X"
+        material: NETHERITE_CHESTPLATE
+        chance: 8
+        broadcast: true
+        commands:
+          - "mtitems give %player% king_helmet 1"
+          - "mtitems give %player% king_chestplate 1"
+          - "mtitems give %player% king_leggings 1"
+          - "mtitems give %player% king_boots 1"
+          - "mtitems give %player% king_scepter 1"
+      e8:
+        name: "&#FF2A55&l☄ ЯДРО АРМАГЕДДОНА"
+        material: RESPAWN_ANCHOR
+        chance: 7
+        broadcast: true
+        commands: ["mtitems give %player% armageddon_beacon 1"]
+      e9:
+        name: "&#ff0000&l🔨 Булава «ДЖЕКА» | XV"
+        material: MACE
+        chance: 6
+        broadcast: true
+        commands: ["mtitems give %player% jack_mace 1"]
+      e10:
+        name: "&#ff0000&l🎃 Полный сет «ДЖЕКА» | З15"
+        material: NETHERITE_HELMET
+        chance: 5
+        broadcast: true
+        commands:
+          - "mtitems give %player% jack_helmet 1"
+          - "mtitems give %player% jack_chestplate 1"
+          - "mtitems give %player% jack_leggings 1"
+          - "mtitems give %player% jack_boots 1"
+      e11:
+        name: "&#e6c300&l⚔ Меч «БОГА» | XV (Без проклятий)"
+        material: NETHERITE_SWORD
+        chance: 3
+        broadcast: true
+        commands: ["mtitems give %player% god_sword 1"]
+      e12:
+        name: "&#e6c300&l✨ ПОЛНЫЙ СЕТ «БОГА» | З15 (Без проклятий)"
+        material: NETHERITE_CHESTPLATE
         chance: 2
         broadcast: true
-        commands: ["mtitems give %player% totem 1"]
+        commands:
+          - "mtitems give %player% god_helmet 1"
+          - "mtitems give %player% god_chestplate 1"
+          - "mtitems give %player% god_leggings 1"
+          - "mtitems give %player% god_boots 1"
