@@ -20,6 +20,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemFlag;
@@ -27,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.util.EulerAngle;
 
 import java.io.File;
 import java.io.IOException;
@@ -53,6 +55,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
     private YamlConfiguration keysDb;
     private final Set<UUID> spinning = new HashSet<>();
     private final Map<Integer, String> slotToCase = new HashMap<>();
+    private boolean pedestalBusy = false;
 
     @Override
     public void onEnable() {
@@ -63,17 +66,42 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         }
         keysDb = YamlConfiguration.loadConfiguration(keysFile);
 
-        // ВОТ ЭТИ 4 СТРОКИ (62–65) — замени "cases" на "mtcase":
         if (getCommand("mtcase") != null) {
             getCommand("mtcase").setExecutor(this);
             getCommand("mtcase").setTabCompleter(this);
         }
-
         Bukkit.getPluginManager().registerEvents(this, this);
+        cleanupLeftoverStands();
         spawnHolograms();
         startAmbientParticles();
 
-        getLogger().info("MirTimeCases v2.0 (End Portal Frame + 3 тира предметов + Предпросмотр) запущен!");
+        getLogger().info("MirTimeCases v2.1 (3D-крутка в мире + End Portal Frame) запущен!");
+    }
+
+    @Override
+    public void onDisable() {
+        cleanupLeftoverStands();
+    }
+
+    private void cleanupLeftoverStands() {
+        for (World w : Bukkit.getWorlds()) {
+            for (Entity ent : w.getEntities()) {
+                if (ent instanceof ArmorStand as && as.getScoreboardTags().contains("mt_case_anim")) {
+                    as.remove();
+                }
+            }
+        }
+    }
+
+    private Location getPedestalLocation() {
+        String wName = getConfig().getString("chest.world", "");
+        World w = Bukkit.getWorld(wName);
+        if (w == null) return null;
+        int x = getConfig().getInt("chest.x");
+        int y = getConfig().getInt("chest.y");
+        int z = getConfig().getInt("chest.z");
+        if (x == 0 && y == 80 && z == 0) return null;
+        return new Location(w, x + 0.5, y, z + 0.5);
     }
 
     private void startAmbientParticles() {
@@ -82,28 +110,21 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
 
             @Override
             public void run() {
-                String wName = getConfig().getString("chest.world", "");
-                World w = Bukkit.getWorld(wName);
-                if (w == null) return;
-                int x = getConfig().getInt("chest.x");
-                int y = getConfig().getInt("chest.y");
-                int z = getConfig().getInt("chest.z");
-                if (x == 0 && y == 80 && z == 0) return;
-
-                Location center = new Location(w, x + 0.5, y + 0.9, z + 0.5);
-                if (w.getNearbyPlayers(center, 24).isEmpty()) return;
+                Location base = getPedestalLocation();
+                if (base == null || base.getWorld() == null) return;
+                Location center = base.clone().add(0, 0.9, 0);
+                if (base.getWorld().getNearbyPlayers(center, 24).isEmpty()) return;
 
                 for (int i = 0; i < 2; i++) {
                     double a = angle + (i * Math.PI);
                     double px = center.getX() + Math.cos(a) * 0.75;
                     double pz = center.getZ() + Math.sin(a) * 0.75;
-                    w.spawnParticle(Particle.SOUL_FIRE_FLAME, px, center.getY(), pz, 1, 0, 0.02, 0, 0.01);
+                    base.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, px, center.getY(), pz, 1, 0, 0.02, 0, 0.01);
                 }
                 angle += 0.35;
             }
         }.runTaskTimer(this, 10L, 4L);
     }
-
     private void saveKeys() {
         try { keysDb.save(keysFile); } catch (IOException ignored) {}
     }
@@ -140,15 +161,10 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
     }
 
     private void spawnHolograms() {
-        String wName = getConfig().getString("chest.world", "");
-        World w = Bukkit.getWorld(wName);
-        if (w == null) return;
-        int x = getConfig().getInt("chest.x");
-        int y = getConfig().getInt("chest.y");
-        int z = getConfig().getInt("chest.z");
-        if (x == 0 && y == 80 && z == 0) return;
+        Location base = getPedestalLocation();
+        if (base == null || base.getWorld() == null) return;
 
-        Block b = w.getBlockAt(x, y, z);
+        Block b = base.getBlock();
         if (b.getType() == Material.ENDER_CHEST || b.getType() == Material.END_PORTAL_FRAME) {
             b.setType(Material.END_PORTAL_FRAME);
             if (b.getBlockData() instanceof EndPortalFrame frame) {
@@ -157,9 +173,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             }
         }
 
-        Location base = new Location(w, x + 0.5, y, z + 0.5);
         removeOldHolograms(base);
-
         createHoloLine(base.clone().add(0, 1.45, 0), "&#0055ff&l◈ &#00E5FF&lТАЙНИК АНАРХИИ &#0055ff&l◈");
         createHoloLine(base.clone().add(0, 1.15, 0), "&#00FF66➥ Нажмите ПКМ&f, чтобы открыть");
     }
@@ -173,6 +187,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         as.setCustomNameVisible(true);
         as.addScoreboardTag("mt_case_holo");
     }
+
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         String prefix = color(getConfig().getString("prefix", "&#0055ff&l⚡ &#00E5FF&lКЕЙСЫ &8» "));
@@ -189,9 +204,8 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         switch (sub) {
             case "spawn", "setblock" -> {
                 if (!(sender instanceof Player p)) return true;
-                String oldWorld = getConfig().getString("chest.world", "");
-                if (Bukkit.getWorld(oldWorld) != null) {
-                    Location oldLoc = new Location(Bukkit.getWorld(oldWorld), getConfig().getInt("chest.x"), getConfig().getInt("chest.y"), getConfig().getInt("chest.z"));
+                Location oldLoc = getPedestalLocation();
+                if (oldLoc != null) {
                     removeOldHolograms(oldLoc);
                     Material oldMat = oldLoc.getBlock().getType();
                     if (oldMat == Material.ENDER_CHEST || oldMat == Material.END_PORTAL_FRAME) {
@@ -219,7 +233,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             }
             case "give" -> {
                 if (list.size() < 4) {
-                    sender.sendMessage(prefix + color("&fИспользование: &#00FF66/cases give <ник> <кейс> <кол-во>"));
+                    sender.sendMessage(prefix + color("&fИспользование: &#00FF66/mtcase give <ник> <кейс> <кол-во>"));
                     return true;
                 }
                 String targetName = list.get(1);
@@ -234,13 +248,13 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 sender.sendMessage(prefix + color("&#00FF66Выдано &f" + amt + " кл. &#00FF66от кейса &#00E5FF" + caseId + " &#00FF66игроку &f" + targetName));
                 Player online = Bukkit.getPlayerExact(targetName);
                 if (online != null) {
-                    online.sendMessage(prefix + color("&#00FF66Вы получили &f" + amt + " ключ(ей) &#00FF66от кейса &#00E5FF" + caseId + "&f! Открыть: &#00FF66/cases"));
+                    online.sendMessage(prefix + color("&#00FF66Вы получили &f" + amt + " ключ(ей) &#00FF66от кейса &#00E5FF" + caseId + "&f! Открыть: &#00FF66/mtcase"));
                 }
             }
             case "reload" -> {
                 reloadConfig();
                 spawnHolograms();
-                sender.sendMessage(prefix + color("&#00FF66Конфиг MirTimeCases v2.0 перезагружен!"));
+                sender.sendMessage(prefix + color("&#00FF66Конфиг MirTimeCases v2.1 перезагружен!"));
             }
         }
         return true;
@@ -259,7 +273,6 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         if (list.size() == 4 && list.get(0).equalsIgnoreCase("give")) return List.of("1", "3", "5", "10");
         return List.of();
     }
-
     private boolean isCaseChest(Block b) {
         if (b == null) return false;
         String w = getConfig().getString("chest.world", "");
@@ -284,6 +297,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             e.setCancelled(true);
         }
     }
+
     private void openCasesMenu(Player p) {
         CasesHolder holder = new CasesHolder(false);
         Inventory inv = Bukkit.createInventory(holder, 45, color("&#0055ff&l◈ &#00E5FF&lТАЙНИК АНАРХИИ &8| &#00FF66Кейсы"));
@@ -313,7 +327,7 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 lore.add(color("&#0055ff&m                              "));
 
                 if (count > 0) {
-                    lore.add(color("&#00FF66[ЛКМ] &fОткрыть кейс по ключу!"));
+                    lore.add(color("&#00FF66[ЛКМ] &fЗапустить 3D-открытие кейса!"));
                 }
                 if (sec.getBoolean(key + ".token-buy.enabled", false)) {
                     int price = sec.getInt(key + ".token-buy.price", 10000);
@@ -362,14 +376,10 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         inv.setItem(31, item(Material.ARROW, "&#00E5FF&l⬅ Вернуться к выбору кейсов", null, false));
         p.openInventory(inv);
     }
+
     @EventHandler
     public void onMenuClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
-        String title = e.getView().getTitle();
-        if (title.contains("Открытие:")) {
-            e.setCancelled(true);
-            return;
-        }
         if (!(e.getView().getTopInventory().getHolder() instanceof CasesHolder holder)) return;
 
         e.setCancelled(true);
@@ -406,24 +416,25 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                 }
                 String takeCmd = getConfig().getString(path + ".take-command", "points take %player% " + price);
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), takeCmd.replace("%player%", p.getName()));
-                startRoulette(p, caseId);
+                p.closeInventory();
+                start3DRoulette(p, caseId);
                 return;
             }
         }
 
         if (keys > 0) {
             addKeys(p.getName(), caseId, -1);
-            startRoulette(p, caseId);
+            p.closeInventory();
+            start3DRoulette(p, caseId);
             return;
         }
 
         p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
         p.sendMessage(prefix + color("&cУ вас нет ключей! Нажмите &#FFD700Shift + ЛКМ &cдля открытия за токены или купите на &#00E5FFdon.mir-time.ru"));
     }
-
     private record RewardEntry(String name, Material mat, int chance, boolean broadcast, List<String> commands) {}
 
-    private void startRoulette(Player p, String caseId) {
+    private void start3DRoulette(Player p, String caseId) {
         ConfigurationSection sec = getConfig().getConfigurationSection("cases." + caseId + ".rewards");
         if (sec == null) return;
 
@@ -452,50 +463,117 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
             }
         }
 
-        List<RewardEntry> tape = new ArrayList<>();
+        Location pedestal = getPedestalLocation();
+        final boolean usePedestal = (pedestal != null
+                && pedestal.getWorld() != null
+                && pedestal.getWorld().equals(p.getWorld())
+                && pedestal.distanceSquared(p.getLocation()) <= 100.0
+                && !pedestalBusy);
+
+        if (usePedestal) {
+            pedestalBusy = true;
+        }
+
+        Location center = usePedestal
+                ? pedestal.clone().add(0, 1.35, 0)
+                : p.getLocation().add(p.getLocation().getDirection().setY(0).normalize().multiply(2.4)).add(0, 1.35, 0);
+
+        World world = center.getWorld();
+        if (world == null) return;
+
+        int count = 8;
+        List<RewardEntry> ringItems = new ArrayList<>();
         Random rnd = new Random();
-        for (int i = 0; i < 35; i++) {
-            tape.add(i == 28 ? winner : pool.get(rnd.nextInt(pool.size())));
+        for (int i = 0; i < count; i++) {
+            ringItems.add(i == 0 ? winner : pool.get(rnd.nextInt(pool.size())));
+        }
+
+        List<ArmorStand> stands = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            double ang = (2 * Math.PI * i) / count;
+            Location spawnLoc = center.clone().add(Math.cos(ang) * 1.8, -0.4, Math.sin(ang) * 1.8);
+            ArmorStand as = (ArmorStand) world.spawnEntity(spawnLoc, EntityType.ARMOR_STAND);
+            as.setVisible(false);
+            as.setGravity(false);
+            as.setMarker(true);
+            as.setSmall(true);
+            as.setCustomName(color(ringItems.get(i).name));
+            as.setCustomNameVisible(true);
+            as.addScoreboardTag("mt_case_anim");
+            as.getEquipment().setItem(EquipmentSlot.HEAD, item(ringItems.get(i).mat, ringItems.get(i).name, null, true));
+            stands.add(as);
         }
 
         String caseTitle = getConfig().getString("cases." + caseId + ".name", "Кейс");
-        Inventory inv = Bukkit.createInventory(null, 27, color("&#0055ff&l⚡ Открытие: " + caseTitle));
-        ItemStack blue = item(Material.BLUE_STAINED_GLASS_PANE, "&#0055ff▪", null, false);
-        ItemStack pane = item(Material.BLACK_STAINED_GLASS_PANE, " ", null, false);
-        for (int i = 0; i < 27; i++) inv.setItem(i, pane);
-        for (int s : new int[]{0, 1, 7, 8, 18, 19, 25, 26}) inv.setItem(s, blue);
-        inv.setItem(4, item(Material.HOPPER, "&#00FF66&l▼ ВАШ ВЫИГРЫШ ▼", null, true));
-        inv.setItem(22, item(Material.END_PORTAL_FRAME, "&#00E5FF&l▲ ТАЙНИК АНАРХИИ ▲", null, true));
-
-        p.openInventory(inv);
         spinning.add(p.getUniqueId());
+        world.playSound(center, Sound.BLOCK_END_PORTAL_FRAME_FILL, 1.2f, 0.9f);
+        p.sendTitle(color("&#0055ff&l⚡ &#00E5FF&lОТКРЫТИЕ КЕЙСА"), color(caseTitle), 5, 45, 10);
 
         RewardEntry finalWinner = winner;
         new BukkitRunnable() {
-            int step = 0;
-            int delay = 0;
+            int tick = 0;
+            double angleOffset = 0;
+            double speed = 0.28;
 
             @Override
             public void run() {
-                if (step > 24) {
-                    if (delay < (step - 24)) {
-                        delay++;
-                        return;
+                tick++;
+
+                // Плавное замедление во второй половине крутки
+                if (tick > 45 && speed > 0.025) {
+                    speed *= 0.955;
+                }
+                angleOffset += speed;
+
+                // Фаза 1: 3D-вращение 8 предметов по кругу (0..95 тиков)
+                if (tick <= 95) {
+                    double lift = Math.min(0.4, tick * 0.02);
+                    for (int i = 0; i < stands.size(); i++) {
+                        ArmorStand as = stands.get(i);
+                        if (!as.isValid()) continue;
+                        double a = angleOffset + (2 * Math.PI * i) / count;
+                        double rx = center.getX() + Math.cos(a) * 1.8;
+                        double rz = center.getZ() + Math.sin(a) * 1.8;
+                        double ry = center.getY() - 0.4 + lift + Math.sin(tick * 0.15 + i) * 0.08;
+
+                        Location nextLoc = new Location(world, rx, ry, rz, (float) Math.toDegrees(-a), 0f);
+                        as.teleport(nextLoc);
+                        as.setHeadPose(new EulerAngle(0, angleOffset * 2.0, 0));
+
+                        if (tick % 3 == 0 && i % 2 == 0) {
+                            world.spawnParticle(Particle.END_ROD, rx, ry + 0.6, rz, 1, 0, 0, 0, 0);
+                        }
                     }
-                    delay = 0;
+
+                    if (tick % 4 == 0) {
+                        float pitch = (float) Math.min(2.0, 0.7 + (speed * 4.0));
+                        world.playSound(center, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, pitch);
+                        world.spawnParticle(Particle.SOUL_FIRE_FLAME, center, 4, 0.25, 0.4, 0.25, 0.02);
+                    }
+                    return;
                 }
 
-                for (int slot = 9; slot <= 17; slot++) {
-                    RewardEntry re = tape.get(step + (slot - 9));
-                    inv.setItem(slot, item(re.mat, re.name, List.of("&7Приз из " + caseTitle), slot == 13));
-                }
-                p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.4f);
+                // Фаза 2: Кульминация на 96-м тике — оставляем только победителя в центре
+                if (tick == 96) {
+                    for (int i = 1; i < stands.size(); i++) {
+                        ArmorStand loser = stands.get(i);
+                        if (loser.isValid()) {
+                            world.spawnParticle(Particle.CLOUD, loser.getLocation().add(0, 0.5, 0), 8, 0.15, 0.15, 0.15, 0.02);
+                            loser.remove();
+                        }
+                    }
 
-                if (step >= 24) {
-                    cancel();
-                    spinning.remove(p.getUniqueId());
-                    p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1.2f);
-                    p.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, p.getLocation().add(0, 1.2, 0), 35, 0.5, 0.5, 0.5, 0.2);
+                    ArmorStand winStand = stands.get(0);
+                    if (winStand.isValid()) {
+                        winStand.teleport(center.clone().add(0, 0.45, 0));
+                        winStand.setCustomName(color("&#FFD700&l★ " + finalWinner.name + " &#FFD700&l★"));
+                    }
+
+                    world.strikeLightningEffect(center);
+                    world.spawnParticle(Particle.TOTEM_OF_UNDYING, center.clone().add(0, 0.8, 0), 50, 0.6, 0.6, 0.6, 0.25);
+                    world.playSound(center, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, 1.15f);
+
+                    p.sendTitle(color("&#00FF66&lВЫ ВЫИГРАЛИ!"), color(finalWinner.name), 5, 50, 15);
                     p.sendMessage(color(getConfig().getString("prefix") + "&#00FF66Поздравляем! Вы выиграли: " + finalWinner.name));
 
                     if (finalWinner.broadcast) {
@@ -504,16 +582,30 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
                     for (String cmd : finalWinner.commands) {
                         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("%player%", p.getName()));
                     }
-                    new BukkitRunnable() {
-                        @Override
-                        public void run() {
-                            if (p.getOpenInventory().getTitle().contains("Открытие:")) p.closeInventory();
-                        }
-                    }.runTaskLater(MirTimeCases.this, 45L);
                 }
-                step++;
+
+                // Плавное парение приза в центре (97..140 тик)
+                if (tick > 96 && tick < 140) {
+                    ArmorStand winStand = stands.get(0);
+                    if (winStand.isValid()) {
+                        Location curLoc = winStand.getLocation();
+                        curLoc.setY(center.getY() + 0.45 + Math.sin(tick * 0.2) * 0.1);
+                        winStand.teleport(curLoc);
+                        winStand.setHeadPose(new EulerAngle(0, tick * 0.18, 0));
+                    }
+                }
+
+                // Финал: убираем стенд и освобождаем пьедестал
+                if (tick >= 140) {
+                    for (ArmorStand as : stands) {
+                        if (as.isValid()) as.remove();
+                    }
+                    spinning.remove(p.getUniqueId());
+                    if (usePedestal) pedestalBusy = false;
+                    cancel();
+                }
             }
-        }.runTaskTimer(this, 0L, 2L);
+        }.runTaskTimer(this, 0L, 1L);
     }
 
     private ItemStack item(Material mat, String name, List<String> lore, boolean glow) {
