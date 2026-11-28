@@ -63,10 +63,12 @@ public class MirTimeCases extends JavaPlugin implements CommandExecutor, TabComp
         }
         keysDb = YamlConfiguration.loadConfiguration(keysFile);
 
-        if (getCommand("cases") != null) {
-            getCommand("cases").setExecutor(this);
-            getCommand("cases").setTabCompleter(this);
+        // ВОТ ЭТИ 4 СТРОКИ (62–65) — замени "cases" на "mtcase":
+        if (getCommand("mtcase") != null) {
+            getCommand("mtcase").setExecutor(this);
+            getCommand("mtcase").setTabCompleter(this);
         }
+
         Bukkit.getPluginManager().registerEvents(this, this);
         spawnHolograms();
         startAmbientParticles();
